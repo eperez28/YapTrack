@@ -3,14 +3,14 @@
 ## Architecture Decisions
 
 ### Authentication
-**Auth Required** - The app needs persistent workout data and user accounts.
+**Auth Required** - Persistent workout data and user accounts.
 
 **Implementation:**
-- Use SSO with Apple Sign-In (iOS) and Google Sign-In
-- Mock auth flow in prototype with local state
-- Include login/signup screens with privacy policy & terms of service placeholder links
-- Profile screen must include:
-  - User avatar (generate 3 fitness-themed preset avatars: athletic silhouette, dumbbell icon, running figure)
+- SSO with Apple Sign-In (iOS) and Google Sign-In
+- Mock auth flow with local state in prototype
+- Login/signup screens with privacy policy & terms placeholder links
+- Profile screen includes:
+  - User avatar (generate 3 minimalist fitness-themed preset avatars)
   - Display name field
   - Log out with confirmation alert
   - Settings > Account > Delete account (double confirmation)
@@ -19,159 +19,224 @@
 **Tab Navigation** (4 tabs + floating action button)
 
 **Tabs:**
-1. **Dashboard** - View workout summary, recent activity, weekly stats
-2. **History** - Browse all logged workouts chronologically
-3. **Stats** - Charts and insights (strength trends, cardio progress)
-4. **Profile** - User settings, preferences, account management
+1. **Dashboard** - Workout summary, recent activity, weekly overview
+2. **History** - Chronological workout log
+3. **Stats** - Progress charts and insights
+4. **Profile** - Settings, preferences, account
 
-**Floating Action Button (FAB):**
-- Positioned center-bottom above tab bar
+**Floating Action Button:**
+- Center-bottom above tab bar
 - Primary action: "Log Workout" (microphone icon)
 - Opens voice recording modal
 
 ### Screen Specifications
 
 #### 1. Dashboard Screen
-**Purpose:** Quick overview of recent workouts and weekly progress
+**Purpose:** Quick overview of recent workouts and progress
 
 **Layout:**
-- Transparent navigation header with greeting ("Hey [Name]") and settings gear icon (right)
-- Root view: ScrollView with safe area insets (top: insets.top + Spacing.xl, bottom: tabBarHeight + Spacing.xl)
-- Content sections:
-  - Today's summary card (calories, duration, exercises completed)
-  - Weekly chart (bar graph showing workout frequency)
-  - Recent workouts list (last 5, card-based with exercise icons)
+- Transparent header with greeting text (left), settings icon (right)
+- Root: ScrollView, safe area insets (top: insets.top + Spacing.xl, bottom: tabBarHeight + Spacing.xl)
+- Content sections with generous vertical spacing:
+  - Today's summary card (minimal stats: duration, exercises)
+  - Weekly minimalist bar chart
+  - Recent workouts (last 3-5) as clean cards
+  - Empty state: Simple illustration with encouraging text
 
-**Components:** Header text, stat cards with icons, mini bar chart, workout preview cards, empty state illustration if no workouts
+**Components:** Minimal stat cards, ultra-clean bar chart, workout cards with generous padding
 
-#### 2. Voice Input Modal (Triggered by FAB)
-**Purpose:** Capture workout via voice and display AI transcription
+#### 2. Voice Input Modal
+**Purpose:** Voice workout capture with live transcription
 
 **Layout:**
-- Native modal presentation (full screen)
-- Header: "Log Workout" title, close button (top-left)
-- Main area: Centered animated microphone visualization
-- Bottom sheet: Live transcription display with scrolling text
-- Footer: "Stop Recording" button (red), "Cancel" button (ghost)
+- Native modal (full screen)
+- Header: "Log Workout" title, close icon (top-left)
+- Main: Centered animated microphone with circular progress indicator
+- Bottom: Live transcription in scrolling container with fade edges
+- Footer: "Stop Recording" (primary), "Cancel" (text-only)
 
 **Interaction:**
-- Tap FAB → Modal slides up → Auto-start recording
-- Microphone pulses during active recording
-- Real-time transcription appears as user speaks
-- AI processes on "Stop Recording" → Shows confirmation screen
+- Auto-start recording on modal open
+- Smooth microphone pulse animation during recording
+- Transcription appears with fade-in animation
+- AI processing with elegant loading state
 
-**Components:** Animated microphone circle, waveform visualization, scrolling text area, action buttons
+**Components:** Animated circular microphone, subtle waveform, scrolling text with gradient mask
 
 #### 3. Workout Confirmation Screen
-**Purpose:** Review AI-parsed workout before saving
+**Purpose:** Review and edit AI-parsed workout
 
 **Layout:**
-- Default navigation header with "Confirm Workout" title, back button (left), "Save" button (right)
-- Root view: ScrollView (non-scrollable form style)
-- Safe area insets: top: Spacing.xl, bottom: insets.bottom + Spacing.xl
-- Content: Parsed workout details in editable fields
-  - Exercise name
-  - Sets/Reps or Distance/Time (conditional based on exercise type)
-  - Weight (if applicable)
-  - Notes field
-- Buttons in header (Save/Cancel)
+- Default header with "Confirm Workout" title, back (left), "Save" (right)
+- Root: ScrollView, safe area insets (top: Spacing.xl, bottom: insets.bottom + Spacing.xl)
+- Content: Spacious form with generous input field padding
+  - Exercise name (larger font)
+  - Sets/Reps or Distance/Time
+  - Weight (conditional)
+  - Notes field (multiline)
+- Save/Cancel in header
 
-**Components:** Form inputs, segmented control (Strength/Cardio), number pickers, text input
+**Components:** Clean form inputs with underline focus states, subtle segmented control
 
 #### 4. History Screen
-**Purpose:** Browse all logged workouts chronologically
+**Purpose:** Browse all workouts chronologically
 
 **Layout:**
-- Default navigation header with "History" title, filter icon (right)
-- Root view: FlatList with search bar in header
-- Safe area insets: top: Spacing.xl, bottom: tabBarHeight + Spacing.xl
-- Content: Grouped workout cards by date (Today, Yesterday, This Week, etc.)
+- Default header with "History" title, filter icon (right), search bar
+- Root: FlatList, safe area insets (top: Spacing.xl, bottom: tabBarHeight + Spacing.xl)
+- Content: Minimal workout cards grouped by date with elegant typography
 
-**Components:** Search bar, date section headers, workout cards with icons and key stats, swipe-to-delete action
+**Components:** Search bar (rounded, light background), date headers (subtle, spaced), swipeable cards
 
 #### 5. Stats Screen
-**Purpose:** Visualize workout trends and personal records
+**Purpose:** Workout trends and personal records
 
 **Layout:**
-- Transparent navigation header with "Stats" title, date range picker (right)
-- Root view: ScrollView
-- Safe area insets: top: insets.top + Spacing.xl, bottom: tabBarHeight + Spacing.xl
-- Content sections:
-  - Time period selector (Week/Month/Year tabs)
-  - Total stats cards (total workouts, total weight lifted, total distance)
-  - Line charts (workout frequency, volume over time)
-  - Personal records list (PRs for each exercise)
+- Transparent header with "Stats" title, date picker (right)
+- Root: ScrollView, safe area insets (top: insets.top + Spacing.xl, bottom: tabBarHeight + Spacing.xl)
+- Content with ample spacing:
+  - Time selector (subtle pill-style tabs)
+  - Key metrics (3 minimal stat cards)
+  - Clean line charts with muted gridlines
+  - Personal records list
 
-**Components:** Segmented control, stat cards, line/bar charts, PR cards with trophy icons
+**Components:** Pill-shaped tab selector, minimal charts with smooth animations, PR cards with subtle icons
 
 #### 6. Profile Screen
-**Purpose:** Manage account, preferences, app settings
+**Purpose:** Account and preferences management
 
 **Layout:**
-- Default navigation header with "Profile" title
-- Root view: ScrollView
-- Safe area insets: top: Spacing.xl, bottom: tabBarHeight + Spacing.xl
-- Content sections:
-  - User info card (avatar, name, edit button)
-  - Preferences (units: lbs/kg toggle, distance: mi/km toggle)
-  - Notifications toggle
-  - Settings > Account > Delete account
-  - Log out button (bottom, red text)
+- Default header with "Profile" title
+- Root: ScrollView, safe area insets (top: Spacing.xl, bottom: tabBarHeight + Spacing.xl)
+- Content with generous spacing:
+  - User card (avatar, name, minimal edit icon)
+  - Preferences (subtle toggles)
+  - Settings list (clean rows with dividers)
+  - Log out (bottom, subtle red)
 
-**Components:** Avatar picker, text input, toggles, list items with chevrons, destructive button
+**Components:** Circular avatar, minimal toggles, clean list items with chevrons
 
 ## Design System
 
-### Color Palette
-**Primary:** Vibrant Blue (#2E7CF6) - Energy and tech-forward
-**Secondary:** Electric Green (#00D97E) - Success, completion
-**Accent:** Coral (#FF6B6B) - Stop/delete actions
+### Color Palette (Refined & Muted)
+**Primary:** Slate Blue (#5B7C99) - Calm, sophisticated
+**Accent:** Sage Green (#8FAA92) - Success, subtle energy
+**Destructive:** Muted Coral (#D17A7A) - Delete/stop actions
 **Neutrals:**
-- Background: #FFFFFF (light mode), #0F0F0F (dark mode)
-- Surface: #F8F9FA (light), #1A1A1A (dark)
-- Text Primary: #1A1A1A (light), #FFFFFF (dark)
-- Text Secondary: #6C757D
+- Background: #FAFBFC (light), #0A0A0A (dark)
+- Surface: #FFFFFF (light), #151515 (dark)
+- Border: #E8EAED (light), #2A2A2A (dark)
+- Text Primary: #1F2937 (light), #F9FAFB (dark)
+- Text Secondary: #6B7280 (light), #9CA3AF (dark)
+- Text Tertiary: #9CA3AF (light), #6B7280 (dark)
 
-### Typography
-**Font Family:** SF Pro (iOS native)
+### Typography (Elegant & Refined)
+**Font:** SF Pro Display (headings), SF Pro Text (body)
 **Scale:**
-- Heading 1: 28pt, Bold
-- Heading 2: 22pt, Semibold
-- Heading 3: 18pt, Semibold
+- Large Title: 32pt, Light
+- Title 1: 26pt, Semibold
+- Title 2: 20pt, Semibold
 - Body: 16pt, Regular
-- Caption: 14pt, Regular
-- Small: 12pt, Regular
+- Callout: 15pt, Regular
+- Caption: 13pt, Regular
+- Letter spacing: -0.5% for titles, 0% for body
 
-### Visual Design
-**Icons:** Use Feather icons from @expo/vector-icons (no emojis)
-- Microphone, TrendingUp, Calendar, User, Activity, Award, Settings
+### Spacing System
+**Scale:** 4pt base unit
+- xs: 4pt
+- sm: 8pt
+- md: 16pt
+- lg: 24pt
+- xl: 32pt
+- xxl: 48pt
 
-**Touchable Feedback:** All buttons show opacity change (0.7) on press
+**White Space Philosophy:**
+- Generous padding within cards (md to lg)
+- Ample vertical spacing between sections (xl to xxl)
+- Breathable line height (1.5 for body, 1.3 for headings)
+
+### Visual Design Principles
+
+**Clean Lines:**
+- Border radius: 16pt for cards, 12pt for inputs, 24pt for buttons
+- 1pt borders with low opacity (#E8EAED or rgba(255,255,255,0.08))
+- No unnecessary dividers (use spacing instead)
+
+**Subtle Shadows (Use Sparingly):**
+- Cards: shadowOffset {width: 0, height: 1}, opacity: 0.03, radius: 8
+- FAB only: shadowOffset {width: 0, height: 2}, opacity: 0.10, radius: 2
+- Modals: shadowOffset {width: 0, height: 4}, opacity: 0.06, radius: 12
+- Never use shadows on flat UI elements
+
+**Touchable Feedback:**
+- Opacity reduction to 0.65 on press
+- Scale animation (0.98) for buttons on press
+- Subtle background color change for list items
 
 **FAB Specifications:**
-- 64pt diameter circle
-- Primary color background
-- White microphone icon (24pt)
-- Shadow: offset {width: 0, height: 2}, opacity: 0.10, radius: 2
-- Positioned 16pt above tab bar, centered horizontally
+- 64pt diameter
+- Primary color background with subtle gradient
+- White microphone icon (26pt)
+- Positioned 20pt above tab bar, centered
+- Shadow as specified above
 
-**Cards:**
-- Border radius: 12pt
-- No drop shadows (use subtle border instead: 1pt, opacity 0.1)
-- Padding: 16pt
-- Spacing between cards: 12pt
+**Animations (Smooth & Subtle):**
+- Default duration: 250ms
+- Easing: ease-in-out
+- Modal presentations: slide with fade
+- Chart loading: progressive reveal (left to right)
+- Microphone: gentle scale pulse (0.95-1.05)
+
+**Icons:**
+- Feather icon set from @expo/vector-icons
+- Standard size: 24pt
+- Small size: 20pt
+- Always monochromatic (match text color or use muted primary)
+- Thin stroke weight (1.5pt)
 
 ### Critical Assets
-1. **Fitness-themed avatars (3):** Athletic silhouette, dumbbell icon, runner figure - minimalist, monochromatic style
-2. **Empty state illustrations:**
-   - Dashboard: Dumbbell + speech bubble illustration (when no workouts)
-   - History: Calendar with checkmarks (when no history)
-3. **Exercise category icons:** Generate 6 icons for common exercise types (bench press, squat, deadlift, running, cycling, rowing) - line-art style, 32pt
+1. **Minimalist Avatars (3):** Abstract geometric fitness figures - simple shapes, muted brand colors, transparent backgrounds
+2. **Empty State Illustrations (2):**
+   - Dashboard: Simplified dumbbell outline with dotted speech bubble
+   - History: Minimal calendar grid with single checkmark
+   - Style: Line art, single color, maximum 3 shapes per illustration
+3. **Exercise Icons (6):** Ultra-minimal line icons for bench press, squat, deadlift, running, cycling, rowing - 1.5pt stroke, 32pt size
+
+### Component Specifications
+
+**Cards:**
+- Background: Surface color
+- Border: 1pt, Border color
+- Border radius: 16pt
+- Padding: lg (24pt)
+- Margin bottom: md (16pt)
+- Shadow: Subtle (see above)
+
+**Buttons:**
+- Primary: Primary color fill, white text, 12pt radius, md padding
+- Secondary: Border only, primary text, 12pt radius, md padding
+- Text: No background, primary text, md padding
+- Minimum height: 48pt
+
+**Form Inputs:**
+- Background: Surface color
+- Border bottom: 1pt, Border color
+- Focus state: Border bottom 2pt, Primary color
+- Padding: md (16pt)
+- Minimum height: 52pt
+
+**Tab Bar:**
+- Background: Surface with slight blur effect
+- Height: 56pt + safe area
+- Icon size: 24pt
+- Selected: Primary color
+- Unselected: Text tertiary
+- Label: Caption size
 
 ### Accessibility
-- Minimum touch target: 44pt × 44pt
-- Color contrast ratio: 4.5:1 for text
-- Voice input includes haptic feedback on start/stop
-- All icons paired with text labels
-- Support dynamic type scaling
+- Touch targets: minimum 44pt × 44pt
+- Text contrast: 4.5:1 minimum
+- Haptic feedback on FAB press and recording stop
 - VoiceOver labels for all interactive elements
+- Support dynamic type (scale gracefully up to 200%)
+- Reduce motion preference respected (disable animations)

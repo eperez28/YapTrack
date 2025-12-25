@@ -18,14 +18,14 @@ interface CardProps {
   children?: React.ReactNode;
   onPress?: () => void;
   style?: ViewStyle;
+  noPadding?: boolean;
 }
 
 const springConfig: WithSpringConfig = {
-  damping: 15,
-  mass: 0.3,
-  stiffness: 150,
+  damping: 20,
+  mass: 0.4,
+  stiffness: 200,
   overshootClamping: true,
-  energyThreshold: 0.001,
 };
 
 const getBackgroundColorForElevation = (
@@ -40,7 +40,7 @@ const getBackgroundColorForElevation = (
     case 3:
       return theme.backgroundTertiary;
     default:
-      return theme.backgroundRoot;
+      return theme.backgroundDefault;
   }
 };
 
@@ -53,22 +53,31 @@ export function Card({
   children,
   onPress,
   style,
+  noPadding = false,
 }: CardProps) {
   const { theme } = useTheme();
   const scale = useSharedValue(1);
+  const opacity = useSharedValue(1);
 
   const cardBackgroundColor = getBackgroundColorForElevation(elevation, theme);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
+    opacity: opacity.value,
   }));
 
   const handlePressIn = () => {
-    scale.value = withSpring(0.98, springConfig);
+    if (onPress) {
+      scale.value = withSpring(0.98, springConfig);
+      opacity.value = withSpring(0.9, springConfig);
+    }
   };
 
   const handlePressOut = () => {
-    scale.value = withSpring(1, springConfig);
+    if (onPress) {
+      scale.value = withSpring(1, springConfig);
+      opacity.value = withSpring(1, springConfig);
+    }
   };
 
   return (
@@ -76,11 +85,14 @@ export function Card({
       onPress={onPress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
+      disabled={!onPress}
       style={[
         styles.card,
         {
           backgroundColor: cardBackgroundColor,
+          borderColor: theme.borderLight,
         },
+        noPadding ? styles.noPadding : null,
         animatedStyle,
         style,
       ]}
@@ -91,7 +103,7 @@ export function Card({
         </ThemedText>
       ) : null}
       {description ? (
-        <ThemedText type="small" style={styles.cardDescription}>
+        <ThemedText type="small" style={[styles.cardDescription, { color: theme.textSecondary }]}>
           {description}
         </ThemedText>
       ) : null}
@@ -102,13 +114,17 @@ export function Card({
 
 const styles = StyleSheet.create({
   card: {
-    padding: Spacing.xl,
-    borderRadius: BorderRadius["2xl"],
+    padding: Spacing.lg,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+  },
+  noPadding: {
+    padding: 0,
   },
   cardTitle: {
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.xs,
   },
   cardDescription: {
-    opacity: 0.7,
+    marginBottom: Spacing.sm,
   },
 });
