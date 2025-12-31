@@ -61,23 +61,24 @@ Preferred communication style: Simple, everyday language.
 - Conversations and Messages tables for chat functionality
 - Migrations stored in `./migrations/`
 
-### Voice Input Flow (Shazam-Style UX)
+### Voice Input Flow (Push-to-Talk UX)
 
-The voice input follows a Shazam-style pattern optimized for 5-second workout logging:
+The voice input follows a push-to-talk pattern for quick workout logging:
 
 1. User taps FAB - VoiceInputScreen opens with full-screen accent color expansion animation
-2. Recording starts immediately on mount (no modal or button to tap)
-3. Sound level visualization shows animated bars responding to voice
-4. Silence detection (1.5s at -40dB threshold) auto-stops recording
-5. Audio sent to Gemini for transcription and workout parsing
-6. Transcript animates word-by-word (grey→white color transition)
-7. Workout auto-saved to AsyncStorage - no confirmation screen needed
-8. Screen auto-navigates back to previous view
+2. Screen shows "Hold to record" with a large mic button
+3. User presses and holds the mic button - recording starts immediately with haptic feedback
+4. Sound level visualization shows animated bars responding to voice
+5. User releases button - recording stops and processing begins
+6. Audio sent to Gemini for transcription and workout parsing
+7. Transcript animates word-by-word (grey→white color transition)
+8. Workout auto-saved to AsyncStorage - no confirmation screen needed
+9. Screen auto-navigates back to previous view
 
 **Technical Notes:**
-- True real-time streaming STT would require Gemini Live API with WebSocket (beyond Expo Go scope)
-- Current implementation uses simulated streaming: sound bars during recording + animated word reveal when transcript arrives
-- Silence detection parameters: -40dB threshold, 1.5s duration, 1s minimum recording time
+- Push-to-talk gives users direct control over recording start/stop
+- Uses react-native-gesture-handler's LongPress gesture for reliable press detection
+- Haptic feedback on press start (heavy) and release (light) for tactile confirmation
 
 ### Navigation Structure
 
