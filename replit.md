@@ -61,15 +61,23 @@ Preferred communication style: Simple, everyday language.
 - Conversations and Messages tables for chat functionality
 - Migrations stored in `./migrations/`
 
-### Voice Input Flow
+### Voice Input Flow (Shazam-Style UX)
 
-1. User taps FAB to open VoiceInputScreen
-2. Expo Audio records voice
-3. Audio sent to server for transcription (needs transcription service integration)
-4. Transcript sent to `/api/parse-workout`
-5. Gemini AI parses into structured exercise data
-6. User confirms/edits on WorkoutConfirmScreen
-7. Workout saved to AsyncStorage
+The voice input follows a Shazam-style pattern optimized for 5-second workout logging:
+
+1. User taps FAB - VoiceInputScreen opens with full-screen accent color expansion animation
+2. Recording starts immediately on mount (no modal or button to tap)
+3. Sound level visualization shows animated bars responding to voice
+4. Silence detection (1.5s at -40dB threshold) auto-stops recording
+5. Audio sent to Gemini for transcription and workout parsing
+6. Transcript animates word-by-word (grey→white color transition)
+7. Workout auto-saved to AsyncStorage - no confirmation screen needed
+8. Screen auto-navigates back to previous view
+
+**Technical Notes:**
+- True real-time streaming STT would require Gemini Live API with WebSocket (beyond Expo Go scope)
+- Current implementation uses simulated streaming: sound bars during recording + animated word reveal when transcript arrives
+- Silence detection parameters: -40dB threshold, 1.5s duration, 1s minimum recording time
 
 ### Navigation Structure
 
