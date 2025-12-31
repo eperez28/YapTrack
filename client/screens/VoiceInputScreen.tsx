@@ -256,9 +256,10 @@ export default function VoiceInputScreen() {
       }
 
       await saveWorkout(transcribedText);
-    } catch (err) {
-      console.error("Error processing recording:", err);
-      setError("Failed to process recording. Please try again.");
+    } catch (err: any) {
+      const errorMessage = err?.message || err?.toString() || "Unknown error";
+      console.error("Error processing recording:", errorMessage, err);
+      setError(`Failed to process recording: ${errorMessage}`);
       setPhase("error");
     }
   }, [cleanup, saveWorkout]);
