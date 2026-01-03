@@ -289,6 +289,16 @@ export default function VoiceInputScreen() {
       setError(null);
       setDisplayWords([]);
       
+      // Request permission before recording
+      const { status } = await Audio.requestPermissionsAsync();
+      if (status !== "granted") {
+        setHasPermission(false);
+        setError("Microphone permission is required to record workouts.");
+        setPhase("error");
+        return;
+      }
+      setHasPermission(true);
+      
       if (Platform.OS !== "web") {
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       }
@@ -312,9 +322,10 @@ export default function VoiceInputScreen() {
       buttonScale.value = withSpring(0.9, { damping: 15 });
       startWaveAnimation();
       startMetering();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to start recording:", err);
-      setError("Failed to start recording. Please try again.");
+      const errorMessage = err?.message || "Unknown error";
+      setError(`Failed to start recording: ${errorMessage}`);
       setPhase("error");
     }
   }, [buttonScale, startWaveAnimation, startMetering]);
