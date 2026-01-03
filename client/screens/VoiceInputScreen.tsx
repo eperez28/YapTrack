@@ -1,5 +1,5 @@
-import React, { useState, useRef, useCallback } from "react";
-import { StyleSheet, View, Platform, Dimensions, ActivityIndicator } from "react-native";
+import React, { useState, useRef, useCallback, useEffect } from "react";
+import { StyleSheet, View, Platform, Dimensions, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -8,6 +8,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import { Feather } from "@expo/vector-icons";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { BlurView } from "expo-blur";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -20,10 +21,13 @@ import Animated, {
   Easing,
   runOnJS,
   cancelAnimation,
+  FadeIn,
+  FadeOut,
+  SlideInDown,
 } from "react-native-reanimated";
 
 import { ThemedText } from "@/components/ThemedText";
-import { Colors, Spacing, BorderRadius } from "@/constants/theme";
+import { Colors, Spacing, BorderRadius, Typography } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
 import { apiRequest } from "@/lib/query-client";
 import { storage, type Exercise, type Workout } from "@/lib/storage";
@@ -31,122 +35,73 @@ import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const AnimatedView = Animated.createAnimatedComponent(View);
-
-function Word({ word, isConfirmed, delay }: { word: string; isConfirmed: boolean; delay: number }) {
-  const colorProgress = useSharedValue(0);
-  
-  React.useEffect(() => {
-    if (isConfirmed) {
-      colorProgress.value = withDelay(delay, withTiming(1, { duration: 250, easing: Easing.out(Easing.ease) }));
-    }
-  }, [isConfirmed, delay, colorProgress]);
-
-  const style = useAnimatedStyle(() => {
-    const greyValue = Math.round(interpolate(colorProgress.value, [0, 1], [150, 255]));
-    return {
-      color: `rgba(${greyValue}, ${greyValue}, ${greyValue}, ${interpolate(colorProgress.value, [0, 1], [0.6, 0.95])})`,
-    };
-  });
-
-  return (
-    <Animated.Text style={[styles.word, style]}>
-      {word}{" "}
-    </Animated.Text>
-  );
-}
+const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export default function VoiceInputScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { isDark } = useTheme();
+  const { isDark, theme: colors } = useTheme();
   
   const [phase, setPhase] = useState<"idle" | "recording" | "processing" | "saving" | "done" | "error">("idle");
-  const [displayWords, setDisplayWords] = useState<{ word: string; confirmed: boolean }[]>([]);
+  const [transcript, setTranscript] = useState("");
+  const [savedExercises, setSavedExercises] = useState<Exercise[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [soundLevel, setSoundLevel] = useState(0);
+  const [showHint, setShowHint] = useState(true);
   
   const recordingRef = useRef<Audio.Recording | null>(null);
   const meteringIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isRecordingRef = useRef(false);
   
-  const expandProgress = useSharedValue(0);
   const buttonScale = useSharedValue(1);
-  const waveScale1 = useSharedValue(1);
-  const waveScale2 = useSharedValue(1);
-  const waveScale3 = useSharedValue(1);
-  const soundPulse = useSharedValue(1);
+  const glowOpacity = useSharedValue(0);
+  const pulseScale = useSharedValue(1);
+  const ringScale = useSharedValue(1);
+  const hintOpacity = useSharedValue(1);
 
-  const primaryColor = isDark ? Colors.dark.primary : Colors.light.primary;
+  const primaryColor = colors.primary;
+  const successColor = colors.success;
 
-  const expandStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: expandProgress.value }],
-    opacity: interpolate(expandProgress.value, [0, 0.5, 1], [0, 1, 1]),
-  }));
-
-  const buttonStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: buttonScale.value }],
-  }));
-
-  const waveStyle1 = useAnimatedStyle(() => ({
-    transform: [{ scale: waveScale1.value }],
-    opacity: interpolate(waveScale1.value, [1, 2], [0.4, 0]),
-  }));
-
-  const waveStyle2 = useAnimatedStyle(() => ({
-    transform: [{ scale: waveScale2.value }],
-    opacity: interpolate(waveScale2.value, [1, 2], [0.3, 0]),
-  }));
-
-  const waveStyle3 = useAnimatedStyle(() => ({
-    transform: [{ scale: waveScale3.value }],
-    opacity: interpolate(waveScale3.value, [1, 2], [0.2, 0]),
-  }));
-
-  const soundBarStyle = useAnimatedStyle(() => ({
-    transform: [{ scaleY: soundPulse.value }],
-  }));
-
-  const startWaveAnimation = useCallback(() => {
-    waveScale1.value = withRepeat(
+  useEffect(() => {
+    pulseScale.value = withRepeat(
       withSequence(
-        withTiming(1, { duration: 0 }),
-        withTiming(2, { duration: 1500, easing: Easing.out(Easing.ease) })
+        withTiming(1.05, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.ease) })
       ),
       -1
     );
-    waveScale2.value = withDelay(300, withRepeat(
-      withSequence(
-        withTiming(1, { duration: 0 }),
-        withTiming(2, { duration: 1500, easing: Easing.out(Easing.ease) })
-      ),
-      -1
-    ));
-    waveScale3.value = withDelay(600, withRepeat(
-      withSequence(
-        withTiming(1, { duration: 0 }),
-        withTiming(2, { duration: 1500, easing: Easing.out(Easing.ease) })
-      ),
-      -1
-    ));
-  }, [waveScale1, waveScale2, waveScale3]);
+  }, [pulseScale]);
 
-  const stopWaveAnimation = useCallback(() => {
-    cancelAnimation(waveScale1);
-    cancelAnimation(waveScale2);
-    cancelAnimation(waveScale3);
-    waveScale1.value = 1;
-    waveScale2.value = 1;
-    waveScale3.value = 1;
-  }, [waveScale1, waveScale2, waveScale3]);
+  useEffect(() => {
+    if (showHint) {
+      const timer = setTimeout(() => {
+        hintOpacity.value = withTiming(0.6, { duration: 500 });
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [showHint, hintOpacity]);
+
+  const buttonStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: buttonScale.value * pulseScale.value }],
+  }));
+
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: glowOpacity.value,
+    transform: [{ scale: ringScale.value }],
+  }));
+
+  const hintStyle = useAnimatedStyle(() => ({
+    opacity: hintOpacity.value,
+  }));
 
   const cleanup = useCallback(() => {
     if (meteringIntervalRef.current) {
       clearInterval(meteringIntervalRef.current);
       meteringIntervalRef.current = null;
     }
-    stopWaveAnimation();
-  }, [stopWaveAnimation]);
+  }, []);
 
   const goBack = useCallback(() => {
     cleanup();
@@ -155,24 +110,9 @@ export default function VoiceInputScreen() {
 
   const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2);
 
-  const animateWordsIn = useCallback((words: string[]) => {
-    const wordObjects = words.map(word => ({ word, confirmed: false }));
-    setDisplayWords(wordObjects);
-    
-    words.forEach((_, index) => {
-      setTimeout(() => {
-        setDisplayWords(prev => 
-          prev.map((w, i) => i <= index ? { ...w, confirmed: true } : w)
-        );
-      }, index * 80);
-    });
-  }, []);
-
   const saveWorkout = useCallback(async (transcriptText: string) => {
     setPhase("processing");
-    
-    const words = transcriptText.split(/\s+/).filter(w => w.length > 0);
-    animateWordsIn(words);
+    setTranscript(transcriptText);
     
     try {
       const parseResponse = await apiRequest("POST", "/api/parse-workout", {
@@ -194,6 +134,8 @@ export default function VoiceInputScreen() {
         id: generateId(),
       }));
 
+      setSavedExercises(exercises);
+
       const workout: Workout = {
         id: generateId(),
         date: new Date().toISOString().split("T")[0],
@@ -212,20 +154,19 @@ export default function VoiceInputScreen() {
 
       setTimeout(() => {
         goBack();
-      }, 1200);
+      }, 2000);
     } catch (err) {
       console.error("Error saving workout:", err);
       setError("Failed to save workout. Please try again.");
       setPhase("error");
     }
-  }, [goBack, animateWordsIn]);
+  }, [goBack]);
 
   const processRecording = useCallback(async () => {
     if (!recordingRef.current) return;
 
     cleanup();
     setPhase("processing");
-    setDisplayWords([{ word: "Processing", confirmed: false }, { word: "your", confirmed: false }, { word: "workout...", confirmed: false }]);
 
     try {
       await recordingRef.current.stopAndUnloadAsync();
@@ -274,22 +215,20 @@ export default function VoiceInputScreen() {
           const db = status.metering;
           const normalizedLevel = Math.min(1, Math.max(0, (db + 60) / 60));
           setSoundLevel(normalizedLevel);
-          soundPulse.value = withTiming(1 + normalizedLevel * 0.8, { duration: 100 });
         }
       } catch (err) {
         console.error("Metering error:", err);
       }
     }, 100);
-  }, [soundPulse]);
+  }, []);
 
   const startRecording = useCallback(async () => {
     if (isRecordingRef.current) return;
     
     try {
       setError(null);
-      setDisplayWords([]);
+      setShowHint(false);
       
-      // Request permission before recording
       const { status } = await Audio.requestPermissionsAsync();
       if (status !== "granted") {
         setHasPermission(false);
@@ -319,8 +258,15 @@ export default function VoiceInputScreen() {
       isRecordingRef.current = true;
       setPhase("recording");
       
-      buttonScale.value = withSpring(0.9, { damping: 15 });
-      startWaveAnimation();
+      buttonScale.value = withSpring(0.92, { damping: 15 });
+      glowOpacity.value = withTiming(1, { duration: 200 });
+      ringScale.value = withRepeat(
+        withSequence(
+          withTiming(1.3, { duration: 800, easing: Easing.out(Easing.ease) }),
+          withTiming(1, { duration: 800, easing: Easing.in(Easing.ease) })
+        ),
+        -1
+      );
       startMetering();
     } catch (err: any) {
       console.error("Failed to start recording:", err);
@@ -328,29 +274,27 @@ export default function VoiceInputScreen() {
       setError(`Failed to start recording: ${errorMessage}`);
       setPhase("error");
     }
-  }, [buttonScale, startWaveAnimation, startMetering]);
+  }, [buttonScale, glowOpacity, ringScale, startMetering]);
 
   const stopRecording = useCallback(async () => {
     if (!isRecordingRef.current || !recordingRef.current) return;
     
     buttonScale.value = withSpring(1, { damping: 15 });
+    glowOpacity.value = withTiming(0, { duration: 200 });
+    cancelAnimation(ringScale);
+    ringScale.value = 1;
     
     if (Platform.OS !== "web") {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     
     await processRecording();
-  }, [buttonScale, processRecording]);
+  }, [buttonScale, glowOpacity, ringScale, processRecording]);
 
   const checkPermission = useCallback(async () => {
     const { status } = await Audio.requestPermissionsAsync();
-    const granted = status === "granted";
-    setHasPermission(granted);
-    
-    if (granted) {
-      expandProgress.value = withSpring(1, { damping: 15, stiffness: 100 });
-    }
-  }, [expandProgress]);
+    setHasPermission(status === "granted");
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -363,16 +307,18 @@ export default function VoiceInputScreen() {
           recordingRef.current = null;
         }
         isRecordingRef.current = false;
-        expandProgress.value = 0;
       };
-    }, [checkPermission, cleanup, expandProgress])
+    }, [checkPermission, cleanup])
   );
 
   const handleRetry = useCallback(() => {
     setError(null);
     setPhase("idle");
-    setDisplayWords([]);
-  }, []);
+    setTranscript("");
+    setSavedExercises([]);
+    setShowHint(true);
+    hintOpacity.value = 1;
+  }, [hintOpacity]);
 
   const handleCancel = useCallback(async () => {
     if (Platform.OS !== "web") {
@@ -398,40 +344,23 @@ export default function VoiceInputScreen() {
       runOnJS(stopRecording)();
     });
 
-  if (hasPermission === false) {
-    return (
-      <View style={[styles.container, { backgroundColor: primaryColor }]}>
-        <View style={[styles.content, { paddingTop: insets.top + Spacing.xl, paddingBottom: insets.bottom + Spacing.xl }]}>
-          <View style={styles.centerContent}>
-            <Feather name="mic-off" size={64} color="rgba(255,255,255,0.9)" />
-            <ThemedText style={styles.permissionText}>
-              Microphone access is required to record your workout
-            </ThemedText>
-            <GestureDetector gesture={Gesture.Tap().onEnd(() => runOnJS(goBack)())}>
-              <Animated.View style={styles.cancelButton}>
-                <ThemedText style={styles.cancelButtonText}>Go Back</ThemedText>
-              </Animated.View>
-            </GestureDetector>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
   const renderSoundBars = () => {
-    const barCount = 5;
+    const barCount = 7;
     return (
       <View style={styles.soundBarsContainer}>
         {Array.from({ length: barCount }).map((_, i) => {
-          const baseHeight = 20 + Math.sin(i * 0.8) * 10;
-          const height = baseHeight + soundLevel * 40;
+          const offset = Math.abs(i - 3);
+          const baseHeight = 24 - offset * 4;
+          const dynamicHeight = baseHeight + soundLevel * (40 - offset * 5);
           return (
-            <AnimatedView
+            <View
               key={i}
               style={[
                 styles.soundBar,
-                soundBarStyle,
-                { height, opacity: 0.6 + soundLevel * 0.4 }
+                { 
+                  height: Math.max(8, dynamicHeight),
+                  opacity: 0.5 + soundLevel * 0.5,
+                }
               ]}
             />
           );
@@ -440,142 +369,170 @@ export default function VoiceInputScreen() {
     );
   };
 
+  const renderExerciseSummary = () => {
+    if (savedExercises.length === 0) return null;
+    
+    return (
+      <Animated.View 
+        entering={SlideInDown.duration(400).springify()}
+        style={styles.summaryCard}
+      >
+        <BlurView intensity={80} tint={isDark ? "dark" : "light"} style={styles.summaryBlur}>
+          <View style={styles.summaryContent}>
+            <View style={styles.summaryHeader}>
+              <View style={[styles.checkCircle, { backgroundColor: successColor }]}>
+                <Feather name="check" size={20} color="#fff" />
+              </View>
+              <ThemedText style={styles.summaryTitle}>Workout Saved</ThemedText>
+            </View>
+            
+            <View style={styles.exerciseList}>
+              {savedExercises.slice(0, 3).map((ex, i) => (
+                <View key={i} style={styles.exerciseItem}>
+                  <Feather 
+                    name={ex.type === "cardio" ? "activity" : "target"} 
+                    size={16} 
+                    color={colors.textSecondary} 
+                  />
+                  <ThemedText style={styles.exerciseName}>{ex.name}</ThemedText>
+                  <ThemedText style={styles.exerciseDetail}>
+                    {ex.type === "cardio" 
+                      ? `${ex.distance || ex.duration || "-"}${ex.distanceUnit || ex.durationUnit || ""}`
+                      : `${ex.sets || 0}x${ex.reps || 0}${ex.weight ? ` @ ${ex.weight}${ex.weightUnit || "lbs"}` : ""}`
+                    }
+                  </ThemedText>
+                </View>
+              ))}
+              {savedExercises.length > 3 && (
+                <ThemedText style={styles.moreExercises}>
+                  +{savedExercises.length - 3} more
+                </ThemedText>
+              )}
+            </View>
+          </View>
+        </BlurView>
+      </Animated.View>
+    );
+  };
+
   return (
-    <View style={styles.container}>
-      <AnimatedView 
-        style={[
-          styles.expandingCircle, 
-          expandStyle,
-          { backgroundColor: primaryColor }
-        ]} 
-      />
-      
-      <View style={[styles.content, { paddingTop: insets.top + Spacing.xl, paddingBottom: insets.bottom + Spacing.xl }]}>
-        <GestureDetector gesture={Gesture.Tap().onEnd(() => runOnJS(handleCancel)())}>
-          <Animated.View style={styles.closeButton}>
-            <Feather name="x" size={28} color="rgba(255,255,255,0.9)" />
+    <View style={[styles.container, { backgroundColor: isDark ? "#0A0A0A" : "#F5F7FA" }]}>
+      <View style={[styles.header, { paddingTop: insets.top + Spacing.md }]}>
+        <Pressable onPress={handleCancel} style={styles.closeButton}>
+          <BlurView intensity={40} tint={isDark ? "dark" : "light"} style={styles.closeButtonBlur}>
+            <Feather name="x" size={22} color={colors.text} />
+          </BlurView>
+        </Pressable>
+        
+        <ThemedText style={styles.headerTitle}>Log Workout</ThemedText>
+        
+        <View style={styles.headerSpacer} />
+      </View>
+
+      <View style={styles.mainContent}>
+        {(phase === "idle" || phase === "recording") && (
+          <Animated.View 
+            entering={FadeIn.duration(300)}
+            style={styles.recordingArea}
+          >
+            <View style={styles.micWrapper}>
+              <AnimatedView style={[styles.glowRing, glowStyle, { borderColor: primaryColor }]} />
+              
+              <GestureDetector gesture={longPressGesture}>
+                <AnimatedView style={[styles.micButton, buttonStyle, { backgroundColor: primaryColor }]}>
+                  <Feather 
+                    name="mic" 
+                    size={40} 
+                    color="#fff" 
+                  />
+                </AnimatedView>
+              </GestureDetector>
+            </View>
+
+            {phase === "recording" ? (
+              <Animated.View entering={FadeIn} style={styles.feedbackArea}>
+                {renderSoundBars()}
+                <ThemedText style={[styles.statusLabel, { color: primaryColor }]}>
+                  Listening...
+                </ThemedText>
+                <ThemedText style={styles.hintLabel}>
+                  Release when done
+                </ThemedText>
+              </Animated.View>
+            ) : (
+              <Animated.View style={[styles.feedbackArea, hintStyle]}>
+                <ThemedText style={styles.instructionText}>
+                  Hold to record
+                </ThemedText>
+                <ThemedText style={styles.hintLabel}>
+                  Speak naturally about your workout
+                </ThemedText>
+                <View style={styles.exampleContainer}>
+                  <ThemedText style={styles.exampleLabel}>Try saying:</ThemedText>
+                  <ThemedText style={styles.exampleText}>
+                    "I did 3 sets of 10 bench press at 135 pounds, then ran 2 miles"
+                  </ThemedText>
+                </View>
+              </Animated.View>
+            )}
           </Animated.View>
-        </GestureDetector>
+        )}
 
-        <View style={styles.centerContent}>
-          {phase === "idle" && (
-            <>
-              <View style={styles.micContainer}>
-                <AnimatedView style={[styles.wave, waveStyle1, { backgroundColor: "rgba(255,255,255,0.3)" }]} />
-                <AnimatedView style={[styles.wave, waveStyle2, { backgroundColor: "rgba(255,255,255,0.2)" }]} />
-                <AnimatedView style={[styles.wave, waveStyle3, { backgroundColor: "rgba(255,255,255,0.1)" }]} />
-                
-                <GestureDetector gesture={longPressGesture}>
-                  <AnimatedView style={[styles.micButton, buttonStyle]}>
-                    <Feather name="mic" size={48} color={primaryColor} />
-                  </AnimatedView>
-                </GestureDetector>
+        {(phase === "processing" || phase === "saving") && (
+          <Animated.View 
+            entering={FadeIn.duration(300)}
+            style={styles.processingArea}
+          >
+            <View style={styles.processingIndicator}>
+              <View style={[styles.processingDot, { backgroundColor: primaryColor }]} />
+              <View style={[styles.processingDot, styles.processingDotDelay1, { backgroundColor: primaryColor }]} />
+              <View style={[styles.processingDot, styles.processingDotDelay2, { backgroundColor: primaryColor }]} />
+            </View>
+            
+            <ThemedText style={styles.processingText}>
+              {phase === "processing" ? "Understanding your workout..." : "Saving..."}
+            </ThemedText>
+            
+            {transcript ? (
+              <View style={styles.transcriptCard}>
+                <BlurView intensity={60} tint={isDark ? "dark" : "light"} style={styles.transcriptBlur}>
+                  <ThemedText style={styles.transcriptText}>"{transcript}"</ThemedText>
+                </BlurView>
               </View>
-              
-              <ThemedText style={styles.instructionText}>
-                Hold to record your workout
-              </ThemedText>
-              <ThemedText style={styles.hintText}>
-                Release when done speaking
-              </ThemedText>
-            </>
-          )}
+            ) : null}
+          </Animated.View>
+        )}
 
-          {phase === "recording" && (
-            <>
-              <View style={styles.micContainer}>
-                <AnimatedView style={[styles.wave, waveStyle1, { backgroundColor: "rgba(255,255,255,0.3)" }]} />
-                <AnimatedView style={[styles.wave, waveStyle2, { backgroundColor: "rgba(255,255,255,0.2)" }]} />
-                <AnimatedView style={[styles.wave, waveStyle3, { backgroundColor: "rgba(255,255,255,0.1)" }]} />
-                
-                <GestureDetector gesture={longPressGesture}>
-                  <AnimatedView style={[styles.micButton, styles.micButtonRecording, buttonStyle]}>
-                    <Feather name="mic" size={48} color="#fff" />
-                  </AnimatedView>
-                </GestureDetector>
-              </View>
-              
-              {renderSoundBars()}
-              
-              <ThemedText style={styles.recordingText}>
-                Listening...
-              </ThemedText>
-              <ThemedText style={styles.hintText}>
-                Release to stop
-              </ThemedText>
-            </>
-          )}
+        {phase === "done" && renderExerciseSummary()}
 
-          {(phase === "processing" || phase === "saving") && (
-            <>
-              <ActivityIndicator size="large" color="rgba(255,255,255,0.9)" style={styles.loader} />
+        {phase === "error" && (
+          <Animated.View 
+            entering={FadeIn.duration(300)}
+            style={styles.errorArea}
+          >
+            <View style={[styles.errorIcon, { backgroundColor: colors.dangerMuted }]}>
+              <Feather name="alert-circle" size={32} color={colors.danger} />
+            </View>
+            
+            <ThemedText style={styles.errorTitle}>Something went wrong</ThemedText>
+            <ThemedText style={styles.errorMessage}>{error}</ThemedText>
+            
+            <View style={styles.errorButtons}>
+              <Pressable 
+                onPress={handleRetry}
+                style={[styles.primaryButton, { backgroundColor: primaryColor }]}
+              >
+                <ThemedText style={styles.primaryButtonText}>Try Again</ThemedText>
+              </Pressable>
               
-              <View style={styles.transcriptContainer}>
-                <View style={styles.wordsContainer}>
-                  {displayWords.map((wordObj, index) => (
-                    <Word
-                      key={`${wordObj.word}-${index}`}
-                      word={wordObj.word}
-                      isConfirmed={wordObj.confirmed}
-                      delay={0}
-                    />
-                  ))}
-                </View>
-              </View>
-              
-              <ThemedText style={styles.statusText}>
-                {phase === "processing" ? "Understanding your workout..." : "Saving..."}
-              </ThemedText>
-            </>
-          )}
-
-          {phase === "done" && (
-            <>
-              <View style={styles.successIcon}>
-                <Feather name="check-circle" size={72} color="rgba(255,255,255,0.95)" />
-              </View>
-              
-              <View style={styles.transcriptContainer}>
-                <View style={styles.wordsContainer}>
-                  {displayWords.map((wordObj, index) => (
-                    <Word
-                      key={`${wordObj.word}-${index}`}
-                      word={wordObj.word}
-                      isConfirmed={wordObj.confirmed}
-                      delay={0}
-                    />
-                  ))}
-                </View>
-              </View>
-              
-              <ThemedText style={styles.successText}>Workout saved!</ThemedText>
-            </>
-          )}
-
-          {phase === "error" && (
-            <>
-              <View style={styles.errorIcon}>
-                <Feather name="alert-circle" size={64} color="rgba(255,255,255,0.9)" />
-              </View>
-              
-              <ThemedText style={styles.errorText}>{error}</ThemedText>
-              
-              <View style={styles.buttonRow}>
-                <GestureDetector gesture={Gesture.Tap().onEnd(() => runOnJS(handleRetry)())}>
-                  <Animated.View style={styles.retryButton}>
-                    <ThemedText style={styles.retryButtonText}>Try Again</ThemedText>
-                  </Animated.View>
-                </GestureDetector>
-                
-                <GestureDetector gesture={Gesture.Tap().onEnd(() => runOnJS(handleCancel)())}>
-                  <Animated.View style={styles.cancelButtonSmall}>
-                    <ThemedText style={styles.cancelButtonSmallText}>Cancel</ThemedText>
-                  </Animated.View>
-                </GestureDetector>
-              </View>
-            </>
-          )}
-        </View>
+              <Pressable onPress={handleCancel} style={styles.secondaryButton}>
+                <ThemedText style={[styles.secondaryButtonText, { color: colors.textSecondary }]}>
+                  Cancel
+                </ThemedText>
+              </Pressable>
+            </View>
+          </Animated.View>
+        )}
       </View>
     </View>
   );
@@ -584,182 +541,244 @@ export default function VoiceInputScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "transparent",
   },
-  expandingCircle: {
-    position: "absolute",
-    width: SCREEN_WIDTH * 3,
-    height: SCREEN_WIDTH * 3,
-    borderRadius: SCREEN_WIDTH * 1.5,
-    bottom: -SCREEN_WIDTH * 1.5 + 50,
-    left: SCREEN_WIDTH / 2 - SCREEN_WIDTH * 1.5,
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: Spacing.xl,
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.md,
   },
   closeButton: {
-    position: "absolute",
-    top: 60,
-    right: Spacing.xl,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    overflow: "hidden",
   },
-  centerContent: {
+  closeButtonBlur: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  micContainer: {
+  headerTitle: {
+    ...Typography.h2,
+    textAlign: "center",
+  },
+  headerSpacer: {
+    width: 40,
+  },
+  mainContent: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xl,
+  },
+  recordingArea: {
+    alignItems: "center",
+  },
+  micWrapper: {
     width: 160,
     height: 160,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing["2xl"],
   },
-  wave: {
+  glowRing: {
     position: "absolute",
     width: 160,
     height: 160,
     borderRadius: 80,
+    borderWidth: 3,
   },
   micButton: {
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: "rgba(255,255,255,0.95)",
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
     elevation: 8,
   },
-  micButtonRecording: {
-    backgroundColor: "rgba(255,255,255,0.3)",
-  },
-  instructionText: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.95)",
-    textAlign: "center",
-    marginTop: Spacing.lg,
-  },
-  hintText: {
-    fontSize: 15,
-    color: "rgba(255,255,255,0.7)",
-    textAlign: "center",
-    marginTop: Spacing.sm,
-  },
-  recordingText: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.95)",
-    textAlign: "center",
-    marginTop: Spacing.xl,
+  feedbackArea: {
+    alignItems: "center",
+    minHeight: 160,
   },
   soundBarsContainer: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    height: 60,
-    gap: 8,
-    marginTop: Spacing.lg,
+    height: 48,
+    gap: 6,
+    marginBottom: Spacing.lg,
   },
   soundBar: {
-    width: 6,
-    backgroundColor: "rgba(255,255,255,0.8)",
-    borderRadius: 3,
+    width: 4,
+    backgroundColor: "#5B7C99",
+    borderRadius: 2,
   },
-  transcriptContainer: {
-    maxWidth: SCREEN_WIDTH - Spacing.xl * 4,
-    marginVertical: Spacing.xl,
+  statusLabel: {
+    ...Typography.h3,
+    marginBottom: Spacing.xs,
   },
-  wordsContainer: {
+  instructionText: {
+    ...Typography.h1,
+    marginBottom: Spacing.sm,
+    textAlign: "center",
+  },
+  hintLabel: {
+    ...Typography.callout,
+    color: "#6B7280",
+    textAlign: "center",
+  },
+  exampleContainer: {
+    marginTop: Spacing.xl,
+    padding: Spacing.lg,
+    backgroundColor: "rgba(91, 124, 153, 0.08)",
+    borderRadius: BorderRadius.lg,
+    maxWidth: 300,
+  },
+  exampleLabel: {
+    ...Typography.caption,
+    color: "#6B7280",
+    marginBottom: Spacing.xs,
+  },
+  exampleText: {
+    ...Typography.callout,
+    fontStyle: "italic",
+    color: "#4B5563",
+    lineHeight: 22,
+  },
+  processingArea: {
+    alignItems: "center",
+  },
+  processingIndicator: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-  },
-  word: {
-    fontSize: 17,
-    fontWeight: "500",
-  },
-  loader: {
+    gap: 8,
     marginBottom: Spacing.xl,
   },
-  statusText: {
-    fontSize: 15,
-    color: "rgba(255,255,255,0.7)",
+  processingDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    opacity: 0.4,
+  },
+  processingDotDelay1: {
+    opacity: 0.6,
+  },
+  processingDotDelay2: {
+    opacity: 0.8,
+  },
+  processingText: {
+    ...Typography.h3,
+    marginBottom: Spacing.xl,
+  },
+  transcriptCard: {
+    borderRadius: BorderRadius.lg,
+    overflow: "hidden",
+    maxWidth: SCREEN_WIDTH - Spacing.xl * 2,
+  },
+  transcriptBlur: {
+    padding: Spacing.lg,
+  },
+  transcriptText: {
+    ...Typography.body,
+    fontStyle: "italic",
     textAlign: "center",
   },
-  successIcon: {
-    marginBottom: Spacing.xl,
+  summaryCard: {
+    borderRadius: BorderRadius.xl,
+    overflow: "hidden",
+    marginHorizontal: Spacing.md,
   },
-  successText: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.95)",
-    textAlign: "center",
+  summaryBlur: {
+    padding: Spacing.xl,
   },
-  errorIcon: {
-    marginBottom: Spacing.xl,
+  summaryContent: {
+    gap: Spacing.lg,
   },
-  errorText: {
-    fontSize: 17,
-    color: "rgba(255,255,255,0.9)",
-    textAlign: "center",
-    marginBottom: Spacing.xl,
-    paddingHorizontal: Spacing.xl,
-  },
-  buttonRow: {
+  summaryHeader: {
     flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.md,
   },
-  retryButton: {
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    backgroundColor: "rgba(255,255,255,0.95)",
-    borderRadius: BorderRadius.lg,
+  checkCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  retryButtonText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#333",
+  summaryTitle: {
+    ...Typography.h2,
   },
-  cancelButtonSmall: {
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    borderRadius: BorderRadius.lg,
+  exerciseList: {
+    gap: Spacing.sm,
   },
-  cancelButtonSmallText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.9)",
+  exerciseItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
-  permissionText: {
-    fontSize: 17,
-    color: "rgba(255,255,255,0.9)",
+  exerciseName: {
+    ...Typography.body,
+    flex: 1,
+  },
+  exerciseDetail: {
+    ...Typography.callout,
+    color: "#6B7280",
+  },
+  moreExercises: {
+    ...Typography.caption,
+    color: "#9CA3AF",
+    marginTop: Spacing.xs,
+  },
+  errorArea: {
+    alignItems: "center",
+    paddingHorizontal: Spacing.lg,
+  },
+  errorIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: Spacing.lg,
+  },
+  errorTitle: {
+    ...Typography.h2,
+    marginBottom: Spacing.sm,
+  },
+  errorMessage: {
+    ...Typography.body,
+    color: "#6B7280",
     textAlign: "center",
-    marginTop: Spacing.xl,
     marginBottom: Spacing.xl,
-    paddingHorizontal: Spacing.xl,
+    maxWidth: 280,
   },
-  cancelButton: {
-    paddingHorizontal: Spacing.xl,
+  errorButtons: {
+    gap: Spacing.md,
+    width: "100%",
+    maxWidth: 280,
+  },
+  primaryButton: {
     paddingVertical: Spacing.md,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    paddingHorizontal: Spacing.xl,
     borderRadius: BorderRadius.lg,
+    alignItems: "center",
   },
-  cancelButtonText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.9)",
+  primaryButtonText: {
+    ...Typography.h4,
+    color: "#fff",
+  },
+  secondaryButton: {
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xl,
+    alignItems: "center",
+  },
+  secondaryButtonText: {
+    ...Typography.h4,
   },
 });
